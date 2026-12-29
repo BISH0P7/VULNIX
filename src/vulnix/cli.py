@@ -18,8 +18,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"vulnix {__version__}")
     subparsers = parser.add_subparsers(dest="command")
     scan_parser = subparsers.add_parser("scan", help="Scan a repository for exposed secrets.")
-    scan_parser.add_argument("target", nargs="?", default=".", help="Repository directory (default: current directory).")
-    scan_parser.add_argument("--format", choices=("text", "json"), default="text", help="Output format.")
+    scan_parser.add_argument(
+        "target", nargs="?", default=".",
+        help="Repository directory (default: current directory).",
+    )
+    scan_parser.add_argument(
+        "--format", choices=("text", "json"), default="text", help="Output format."
+    )
     return parser
 
 
