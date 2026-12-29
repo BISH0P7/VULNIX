@@ -17,14 +17,16 @@ npm run build
 npm run preview
 ```
 
+The web build is a static site in `dist/`. It can be hosted on any static host. The manifest and SVG app icon are included.
+
 ## Android
 
 Install Android Studio / Android SDK and Java 17, then:
 
 ```sh
 npm install
-npx cap add android
 npm run build
+npx cap add android
 npx cap sync android
 npx cap open android
 ```
