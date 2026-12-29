@@ -52,13 +52,15 @@ RULES = (
         "VULNIX-SECRET-PRIVATE-KEY", "Private key material",
         re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"),
         "critical", "high",
-        "Remove the private key from the repository, rotate it if exposed, and use a secret manager.",
+        "Remove the private key from the repository, rotate it if exposed, "
+        "and use a secret manager.",
     ),
     SecretRule(
         "VULNIX-SECRET-AWS-ACCESS-KEY", "AWS access key identifier",
         re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
         "high", "high",
-        "Revoke or rotate the exposed AWS key and store replacement credentials outside source control.",
+        "Revoke or rotate the exposed AWS key and store replacement credentials "
+        "outside source control.",
     ),
     SecretRule(
         "VULNIX-SECRET-GITHUB-TOKEN", "GitHub token",
@@ -80,7 +82,8 @@ RULES = (
             r"(['\"])([^'\"]{12,})\1"
         ),
         "high", "medium",
-        "Confirm whether the value is a credential. If real, rotate it and load it from an environment variable or secret manager.",
+        "Confirm whether the value is a credential. If real, rotate it and load it "
+        "from an environment variable or secret manager.",
     ),
 )
 
@@ -114,7 +117,10 @@ def scan_file(path: Path, root: Path) -> list[SecretFinding]:
         for rule in RULES:
             for match in rule.pattern.finditer(line):
                 # Generic assignment captures the value; token rules capture the full token.
-                secret = match.group(2) if rule.rule_id == "VULNIX-SECRET-GENERIC-ASSIGNMENT" else match.group(0)
+                if rule.rule_id == "VULNIX-SECRET-GENERIC-ASSIGNMENT":
+                    secret = match.group(2)
+                else:
+                    secret = match.group(0)
                 findings.append(SecretFinding(
                     rule_id=rule.rule_id,
                     title=rule.title,
