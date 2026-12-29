@@ -1,8 +1,4 @@
-"""Read-only, local secret detection for VULNIX.
-
-The scanner reports locations and rule metadata only. Matched values are never
-stored in findings or emitted in terminal/JSON output.
-"""
+"""Read-only, local secret detection for VULNIX."""
 from __future__ import annotations
 
 import os
@@ -11,6 +7,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 MAX_FILE_BYTES = 1_000_000
+MAX_FILES = 50_000
 SKIP_DIRS = {
     ".git", ".hg", ".svn", ".venv", "venv", "env", "__pycache__",
     ".tox", ".mypy_cache", ".pytest_cache", "node_modules", "vendor",
@@ -21,6 +18,7 @@ SKIP_SUFFIXES = {
     ".gz", ".tar", ".7z", ".rar", ".exe", ".dll", ".so", ".dylib",
     ".class", ".jar", ".pyc", ".db", ".sqlite", ".mp4", ".mp3",
 }
+
 
 @dataclass(frozen=True)
 class SecretFinding:
@@ -92,9 +90,16 @@ def _is_probably_binary(data: bytes) -> bool:
     return b"\x00" in data
 
 
-def _display_evidence(line: str, matched: str) -> str:
-    """Return a short evidence line with every occurrence of the match redacted."""
-    safe = line.rstrip("\r\n").replace(matched, "[REDACTED]")
+def _display_evidence(line: str) -> str:
+    """Redact every detected value on a line before it can enter a finding."""
+    safe = line.rstrip("\r\n")
+    for rule in RULES:
+        if rule.rule_id == "VULNIX-SECRET-GENERIC-ASSIGNMENT":
+            safe = rule.pattern.sub(lambda match: match.group(0).replace(
+                match.group(2), "[REDACTED]"
+            ), safe)
+        else:
+            safe = rule.pattern.sub("[REDACTED]", safe)
     if len(safe) > 180:
         safe = safe[:177] + "..."
     return safe
@@ -114,13 +119,9 @@ def scan_file(path: Path, root: Path) -> list[SecretFinding]:
 
     findings: list[SecretFinding] = []
     for line_number, line in enumerate(text.splitlines(), start=1):
+        evidence = _display_evidence(line)
         for rule in RULES:
             for match in rule.pattern.finditer(line):
-                # Generic assignment captures the value; token rules capture the full token.
-                if rule.rule_id == "VULNIX-SECRET-GENERIC-ASSIGNMENT":
-                    secret = match.group(2)
-                else:
-                    secret = match.group(0)
                 findings.append(SecretFinding(
                     rule_id=rule.rule_id,
                     title=rule.title,
@@ -128,7 +129,7 @@ def scan_file(path: Path, root: Path) -> list[SecretFinding]:
                     confidence=rule.confidence,
                     path=path.relative_to(root).as_posix(),
                     line=line_number,
-                    evidence=_display_evidence(line, secret),
+                    evidence=evidence,
                     remediation=rule.remediation,
                 ))
     return findings
@@ -141,6 +142,7 @@ def scan_directory(target: Path) -> list[SecretFinding]:
         raise NotADirectoryError(f"scan target is not a directory: {target}")
 
     findings: list[SecretFinding] = []
+    visited = 0
     for current, dirs, files in os.walk(root, followlinks=False):
         current_path = Path(current)
         dirs[:] = [
@@ -148,6 +150,8 @@ def scan_directory(target: Path) -> list[SecretFinding]:
             if name not in SKIP_DIRS and not (current_path / name).is_symlink()
         ]
         for filename in files:
-            candidate = current_path / filename
-            findings.extend(scan_file(candidate, root))
+            visited += 1
+            if visited > MAX_FILES:
+                return sorted(findings, key=lambda item: (item.path, item.line, item.rule_id))
+            findings.extend(scan_file(current_path / filename, root))
     return sorted(findings, key=lambda item: (item.path, item.line, item.rule_id))
