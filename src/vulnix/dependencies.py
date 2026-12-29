@@ -46,7 +46,10 @@ def _read_text(path: Path) -> str | None:
 
 def _python_requirement(value: str, source: str) -> Dependency | None:
     value = value.split(";", 1)[0].strip()
-    match = re.match(r"([A-Za-z0-9_.-]+)\s*(?:\[[^]]+\])?\s*(===|==)\s*([A-Za-z0-9_.+!-]+)", value)
+    match = re.match(
+        r"([A-Za-z0-9_.-]+)\s*(?:\[[^]]+\])?\s*(===|==)\s*([A-Za-z0-9_.+!-]+)",
+        value,
+    )
     if not match or "*" in match.group(3):
         return None
     return Dependency(match.group(1), match.group(3), "PyPI", source)
@@ -130,6 +133,7 @@ def collect_dependencies(target: Path) -> list[Dependency]:
     root = target.resolve(strict=True)
     if not root.is_dir():
         raise NotADirectoryError(str(target))
+
     collected: dict[tuple[str, str, str], Dependency] = {}
     for path in root.rglob("*"):
         if path.is_symlink() or any(
@@ -159,7 +163,10 @@ def collect_dependencies(target: Path) -> list[Dependency]:
         for item in items:
             key = (item.ecosystem.lower(), item.name.lower(), item.version)
             collected[key] = item
-    return sorted(collected.values(), key=lambda item: (item.ecosystem, item.name.lower(), item.version))
+    return sorted(
+        collected.values(),
+        key=lambda item: (item.ecosystem, item.name.lower(), item.version),
+    )
 
 
 def check_osv(dependencies: list[Dependency], timeout: float = 15.0) -> list[DependencyFinding]:
@@ -172,19 +179,27 @@ def check_osv(dependencies: list[Dependency], timeout: float = 15.0) -> list[Dep
     ]
     payload = json.dumps({"queries": queries}).encode("utf-8")
     request = urllib.request.Request(
-        OSV_BATCH_URL, data=payload,
+        OSV_BATCH_URL,
+        data=payload,
         headers={"Content-Type": "application/json", "User-Agent": "VULNIX/0.2.0"},
         method="POST",
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             result = json.loads(response.read().decode("utf-8"))
-    except (urllib.error.URLError, TimeoutError, OSError, UnicodeError, json.JSONDecodeError) as exc:
+    except (
+        urllib.error.URLError, TimeoutError, OSError, UnicodeError, json.JSONDecodeError
+    ) as exc:
         raise RuntimeError(f"OSV query failed: {exc}") from exc
 
     findings = []
     for dependency, response in zip(dependencies, result.get("results", []), strict=False):
         for advisory in response.get("vulns", []):
+            summary = (
+                advisory.get("summary")
+                or advisory.get("details")
+                or "Known vulnerability reported by OSV"
+            ).splitlines()[0][:240]
             findings.append(DependencyFinding(
                 package=dependency.name,
                 version=dependency.version,
@@ -192,7 +207,6 @@ def check_osv(dependencies: list[Dependency], timeout: float = 15.0) -> list[Dep
                 source=dependency.source,
                 advisory_id=advisory.get("id", "OSV-UNKNOWN"),
                 aliases=advisory.get("aliases", []),
-                summary=(advisory.get("summary") or advisory.get("details") or
-                         "Known vulnerability reported by OSV").splitlines()[0][:240],
+                summary=summary,
             ))
     return findings
