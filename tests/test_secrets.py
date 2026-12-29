@@ -45,3 +45,13 @@ def test_skips_binary_and_oversized_files(tmp_path: Path) -> None:
     (tmp_path / "image.bin").write_bytes(b"\x00AKIA1234567890ABCDEF")
     (tmp_path / "large.txt").write_bytes(b"x" * 1_000_001)
     assert scan_directory(tmp_path) == []
+
+def test_redacts_multiple_secrets_on_same_line(tmp_path: Path) -> None:
+    first = "AKIA1234567890ABCDEF"
+    second = "ghp_" + "A" * 36
+    (tmp_path / "multi.txt").write_text(
+        f'aws="{first}" token="{second}"\\n', encoding="utf-8"
+    )
+    findings = scan_directory(tmp_path)
+    assert len(findings) == 2
+    assert all(first not in item.evidence and second not in item.evidence for item in findings)
