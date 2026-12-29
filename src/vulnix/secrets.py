@@ -121,7 +121,7 @@ def scan_file(path: Path, root: Path) -> list[SecretFinding]:
     for line_number, line in enumerate(text.splitlines(), start=1):
         evidence = _display_evidence(line)
         for rule in RULES:
-            for match in rule.pattern.finditer(line):
+            for _match in rule.pattern.finditer(line):
                 findings.append(SecretFinding(
                     rule_id=rule.rule_id,
                     title=rule.title,
