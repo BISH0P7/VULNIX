@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc -b && vite build",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run",
     "cap:sync": "cap sync",
@@ -24,6 +24,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^7.4.3",
+    "@tauri-apps/cli": "^2.8.4",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",

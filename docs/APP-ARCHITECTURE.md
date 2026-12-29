@@ -2,7 +2,7 @@
 
 ## Product surfaces
 
-- **Web:** Vite-built browser application and installable PWA manifest.
+- **Web:** Vite-built browser application.
 - **Android:** Capacitor wrapper around the same React application.
 - **Desktop:** Tauri 2 native shell around the same React application.
 - **CLI:** Existing Python command line scanner remains independently usable.

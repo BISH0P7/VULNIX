@@ -2,94 +2,57 @@
 
 **Find vulnerabilities. Secure your code. Ship with confidence.**
 
-VULNIX is an open-source, read-only security scanner for software repositories. It detects exposed credentials, inventories pinned dependencies, optionally checks known dependency advisories, and statically audits common Docker and GitHub Actions configuration risks.
+VULNIX is an open-source security toolkit with a Python CLI and a cross-platform application. It detects exposed credentials, inventories dependencies, optionally checks known advisories, and statically audits common Docker and GitHub Actions risks.
 
-> **Version 0.2.0 — early development.** The CLI and included checks are implemented, but coverage is intentionally limited to the rules and file formats documented below. Findings are review signals, not proof of exploitability or a guarantee that a repository is secure.
+## Products
 
-## Capabilities
+| Surface | Technology | Location |
+|---|---|---|
+| CLI | Python 3.11+ | Repository root |
+| Web app | React + TypeScript + Vite | [app/](app/) |
+| Android | Capacitor | [app/README.md](app/README.md) |
+| Desktop | Tauri 2 | [app/README.md](app/README.md) |
 
-- **Secrets:** private-key headers, AWS access-key identifiers, GitHub token formats, Slack token formats, and likely hard-coded credential assignments.
-- **Dependencies:** exact-version inventory from requirements files, PEP 621/Poetry pyproject entries, poetry.lock, and npm package-lock.json.
-- **Advisories:** opt-in OSV checks for supported ecosystems.
-- **Docker:** checks for latest-tag base images, explicit root user, missing USER instruction, remote ADD, and likely secrets in ARG/ENV.
-- **GitHub Actions:** checks for missing explicit permissions, unpinned action references, pull_request_target usage, and a heuristic for event data interpolated into shell commands.
-- **Reports:** terminal, JSON, and SARIF 2.1.0 output for local/CI workflows.
+The application uses a shared TypeScript scanner across browser, Android and desktop. It processes selected source files and ZIP archives locally. Optional OSV checks send package coordinates only. No demo findings are seeded.
 
-## Install
-
-Requires Python 3.11 or newer. VULNIX has no runtime third-party dependencies.
+## CLI quick start
 
 ```bash
-python -m venv .venv
-# Linux/macOS
-source .venv/bin/activate
-# Windows PowerShell
-# .venv\\Scripts\\Activate.ps1
-python -m pip install --upgrade pip
 python -m pip install -e .
-```
-
-## Commands
-
-Run all local scanners (secrets, Docker, GitHub Actions):
-
-```bash
 vulnix audit .
-vulnix audit . --format json
-vulnix audit . --format sarif
-```
-
-Run only secret scanning:
-
-```bash
-vulnix scan .
-vulnix scan . --format json
-vulnix scan . --format sarif
-```
-
-Inventory pinned dependencies locally; this makes no network requests:
-
-```bash
-vulnix deps .
-vulnix deps . --format json
-```
-
-Check dependency coordinates against OSV. This explicitly sends package names, versions, and ecosystem identifiers to api.osv.dev. It does not upload source files or lockfiles:
-
-```bash
 vulnix deps . --online
-vulnix deps . --online --format json
 ```
 
-The dependency inventory reports only versions it can resolve exactly. It does not guess versions from ranges such as `requests>=2`. Supported inputs: requirements*.txt, PEP 621/Poetry entries in pyproject.toml, poetry.lock, and npm package-lock.json.
+## App quick start
 
-## Exit codes
+```bash
+cd app
+npm install
+npm run dev
+```
 
-- `0`: no findings returned by the selected scanner.
-- `1`: one or more findings or advisory matches.
-- `2`: invalid target or scan failure.
+For Android and desktop build requirements, see [app/README.md](app/README.md).
+
+## Scanner coverage
+
+- Secrets: private-key headers, AWS access-key IDs, GitHub tokens, Slack tokens and common hard-coded credential assignments.
+- Dependencies: pinned Python and npm dependency inventory; optional OSV advisory lookups.
+- Docker: latest tags, root execution, remote ADD, secret-like ARG/ENV and missing USER.
+- GitHub Actions: missing permissions, unpinned action tags, pull_request_target and likely shell injection.
+- Reports: terminal, JSON and SARIF from the CLI; JSON and SARIF from the app.
 
 ## Safety and limitations
 
-1. Scanning is read-only. VULNIX does not execute repository code, install packages, run Docker, or execute CI workflows.
-2. Secret scanning, dependency inventory, and configuration checks run locally.
-3. Secret values are redacted from evidence before findings are created. Do not treat the scanner as a substitute for secret rotation.
-4. Network access is disabled by default. The optional OSV mode sends package coordinates only.
-5. Symlinks, common generated/vendor directories, binary files, oversized files, and excessive file counts are skipped.
-6. Dependency support is limited to the manifest/lockfile formats listed above. Unpinned and unsupported dependency declarations are not resolved.
-7. Docker and workflow checks are static heuristics. They can produce false positives and false negatives; YAML is not executed or fully semantically evaluated.
-8. An empty report does not prove that a repository is secure. Review the rules, findings, and supported file coverage.
+VULNIX is read-only and does not execute scanned code, install packages, run containers or workflows. Secret evidence is redacted. The app skips binary and oversized files and common generated/vendor directories. Configuration checks are heuristics and may produce false positives or false negatives. An empty report is not proof that a project is secure.
 
-## Tests and development
+The Python CLI and app scanner have overlapping but not identical coverage. Review each product's documentation before relying on its output.
 
-```bash
-python -m pip install -e ".[dev]"
-python -m pytest
-python -m ruff check .
-```
+## Development
 
-Test fixtures must use synthetic credentials only.
+CLI tests: `python -m pip install -e ".[dev]" && python -m pytest && python -m ruff check .`
+
+App tests/build: `cd app && npm install && npm test && npm run build`
 
 ## License
 
-MIT. VULNIX is an independent open-source project and is not affiliated with GitHub.
+MIT.

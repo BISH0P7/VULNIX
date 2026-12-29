@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import { Activity, AlertCircle, AlertTriangle, ArrowDownToLine, ArrowUpRight, Check, ChevronDown, CircleHelp, Clock3, Code2, FileArchive, FileCode2, FileSearch, FolderOpen, Github, HardDrive, KeyRound, LoaderCircle, LockKeyhole, Menu, Monitor, Play, Search, Shield, ShieldCheck, Smartphone, Terminal, UploadCloud, X } from "lucide-react";
+import type { InputHTMLAttributes } from "react";
+import { Activity, AlertCircle, AlertTriangle, ArrowDownToLine, ArrowUpRight, Check, ChevronDown, CircleHelp, Code2, FileArchive, FileCode2, FileSearch, FolderOpen, Github, HardDrive, KeyRound, LoaderCircle, LockKeyhole, Menu, Play, Search, Shield, ShieldCheck, UploadCloud, X } from "lucide-react";
 import { scanFiles, queryOsv, toSarif } from "../scanner";
 import type { Finding, Severity } from "../types";
 
@@ -49,7 +50,7 @@ export default function App() {
     {mobileNav && <button className="scrim" onClick={() => setMobileNav(false)} aria-label="Close navigation"/>}
     <main className="main">
       <header className="topbar"><div className="top-left"><button className="icon-button menu-button" onClick={() => setMobileNav(true)}><Menu size={19}/></button><span className="crumb">Workbench</span><span className="slash">/</span><strong>{nav.find(x => x.id === view)?.label}</strong></div><div className="top-actions"><span className="secure-status"><span/> SCANNER READY</span><button className="button button-quiet" onClick={() => inputRef.current?.click()}><FolderOpen size={16}/> Open project</button></div></header>
-      <input ref={inputRef} type="file" multiple className="hidden-input" onChange={e => addFiles(e.target.files)} {...({ webkitdirectory: "", directory: "" } as React.InputHTMLAttributes<HTMLInputElement>)}/>
+      <input ref={inputRef} type="file" multiple className="hidden-input" onChange={e => addFiles(e.target.files)} {...({ webkitdirectory: "", directory: "" } as InputHTMLAttributes<HTMLInputElement>)}/>
       <div className="content">
         {view === "overview" && <>
           <div className="page-heading"><div><div className="eyebrow">SECURITY POSTURE / LOCAL ANALYSIS</div><h1>Security overview</h1><p>Inspect your codebase for exposed credentials and risky configurations.</p></div><button className="button button-primary" onClick={startScan} disabled={scanning}>{scanning ? <LoaderCircle className="spin" size={16}/> : <Play size={16} fill="currentColor"/>}{scanning ? "Scanning…" : "Run security scan"}</button></div>
