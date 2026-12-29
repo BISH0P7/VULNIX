@@ -5,6 +5,7 @@ stored in findings or emitted in terminal/JSON output.
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -134,7 +135,7 @@ def scan_directory(target: Path) -> list[SecretFinding]:
         raise NotADirectoryError(f"scan target is not a directory: {target}")
 
     findings: list[SecretFinding] = []
-    for current, dirs, files in __import__("os").walk(root, followlinks=False):
+    for current, dirs, files in os.walk(root, followlinks=False):
         current_path = Path(current)
         dirs[:] = [
             name for name in dirs
