@@ -104,7 +104,7 @@ def _workflow(path: Path, root: Path, text: str) -> list[ConfigFinding]:
         stripped = line.strip()
         if re.match(r"^permissions\s*:", stripped):
             permissions_seen = True
-        if re.match(r"^uses:\s*[^\s]+@(?:main|master|v?\d+)$", stripped):
+        if re.match(r"^\s*(?:-\s*)?uses:\s*[^\s]+@(?:main|master|v?\d+)$", stripped):
             findings.append(_finding(
                 "VULNIX-GHA-UNPINNED-ACTION",
                 "GitHub Action is not pinned to a commit SHA", "medium",
