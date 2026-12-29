@@ -24,10 +24,14 @@ class ConfigFinding:
         return asdict(self)
 
 
-def _finding(rule: str, title: str, severity: str, path: Path,
-             root: Path, line: int, evidence: str, fix: str) -> ConfigFinding:
-    return ConfigFinding(rule, title, severity, path.relative_to(root).as_posix(),
-                         line, evidence[:180], fix)
+def _finding(
+    rule: str, title: str, severity: str, path: Path, root: Path,
+    line: int, evidence: str, fix: str,
+) -> ConfigFinding:
+    return ConfigFinding(
+        rule, title, severity, path.relative_to(root).as_posix(),
+        line, evidence[:180], fix,
+    )
 
 
 def _read(path: Path) -> str | None:
@@ -44,12 +48,15 @@ def _read(path: Path) -> str | None:
 
 def _dockerfile(path: Path, root: Path, text: str) -> list[ConfigFinding]:
     findings = []
-    lines = text.splitlines()
-    instructions = [(i, line.strip()) for i, line in enumerate(lines, 1)
-                    if line.strip() and not line.lstrip().startswith("#")]
-    has_user = any(re.match(r"(?i)^USER\s+", line) for _, line in instructions)
+    instructions = [
+        (number, line.strip())
+        for number, line in enumerate(text.splitlines(), 1)
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    has_user = any(
+        re.match(r"(?i)^USER\s+", line) for _, line in instructions
+    )
     for number, line in instructions:
-        upper = line.upper()
         if re.match(r"(?i)^FROM\s+[^\s]+:latest(?:\s|$)", line):
             findings.append(_finding(
                 "VULNIX-DOCKER-LATEST", "Unpinned latest base image", "medium",
@@ -68,11 +75,16 @@ def _dockerfile(path: Path, root: Path, text: str) -> list[ConfigFinding]:
                 path, root, number, "ADD https://…",
                 "Download and verify artifacts in a separate controlled build step.",
             ))
-        if re.match(r"(?i)^(?:ARG|ENV)\s+[A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API_KEY)[A-Z0-9_]*\s*=", line):
+        secret_arg = re.match(
+            r"(?i)^(?:ARG|ENV)\s+[A-Z0-9_]*"
+            r"(?:TOKEN|SECRET|PASSWORD|API_KEY)[A-Z0-9_]*\s*=",
+            line,
+        )
+        if secret_arg:
+            safe_line = re.sub(r"(?i)(=).*", r"\1[REDACTED]", line)[:180]
             findings.append(_finding(
                 "VULNIX-DOCKER-SECRET-ARG", "Possible secret in Docker ARG/ENV",
-                "high", path, root, number,
-                re.sub(r"(?i)(=).*", r"\1[REDACTED]", line)[:180],
+                "high", path, root, number, safe_line,
                 "Do not bake credentials into image layers; use runtime secret injection.",
             ))
     if not has_user and instructions:
@@ -94,26 +106,38 @@ def _workflow(path: Path, root: Path, text: str) -> list[ConfigFinding]:
             permissions_seen = True
         if re.match(r"^uses:\s*[^\s]+@(?:main|master|v?\d+)$", stripped):
             findings.append(_finding(
-                "VULNIX-GHA-UNPINNED-ACTION", "GitHub Action is not pinned to a commit SHA",
-                "medium", path, root, number, stripped[:160],
+                "VULNIX-GHA-UNPINNED-ACTION",
+                "GitHub Action is not pinned to a commit SHA", "medium",
+                path, root, number, stripped[:160],
                 "Pin third-party actions to a verified full commit SHA and document the version.",
             ))
         if "pull_request_target:" in stripped:
             findings.append(_finding(
-                "VULNIX-GHA-PR-TARGET", "Privileged pull_request_target workflow",
-                "high", path, root, number, "pull_request_target:",
-                "Avoid checking out or executing untrusted pull-request code in privileged workflows.",
+                "VULNIX-GHA-PR-TARGET",
+                "Privileged pull_request_target workflow", "high",
+                path, root, number, "pull_request_target:",
+                "Avoid checking out or executing untrusted pull-request code "
+                "in privileged workflows.",
             ))
-        if re.search(r"\$\{\{\s*github\.event\.(?:issue|comment|pull_request)", line) and re.search(r"\brun\s*:", "\n".join(lines[max(0, number-3):number])):
+        event_expression = re.search(
+            r"\$\{\{\s*github\.event\.(?:issue|comment|pull_request)", line
+        )
+        nearby_run = re.search(
+            r"\brun\s*:", "\n".join(lines[max(0, number - 3):number])
+        )
+        if event_expression and nearby_run:
             findings.append(_finding(
-                "VULNIX-GHA-SCRIPT-INJECTION", "Possible untrusted GitHub event data in shell",
-                "high", path, root, number, "[untrusted GitHub event expression]",
-                "Pass event data through environment variables and validate it; never interpolate it into shell source.",
+                "VULNIX-GHA-SCRIPT-INJECTION",
+                "Possible untrusted GitHub event data in shell", "high",
+                path, root, number, "[untrusted GitHub event expression]",
+                "Pass event data through environment variables and validate it; "
+                "never interpolate it into shell source.",
             ))
     if not permissions_seen:
         findings.append(_finding(
-            "VULNIX-GHA-NO-PERMISSIONS", "Workflow does not declare explicit token permissions",
-            "medium", path, root, 1, "No top-level permissions block detected",
+            "VULNIX-GHA-NO-PERMISSIONS",
+            "Workflow does not declare explicit token permissions", "medium",
+            path, root, 1, "No top-level permissions block detected",
             "Declare least-privilege workflow permissions, such as contents: read.",
         ))
     return findings
@@ -127,18 +151,28 @@ def scan_configurations(target: Path) -> list[ConfigFinding]:
     findings = []
     for current, dirs, files in os.walk(root, followlinks=False):
         current_path = Path(current)
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not (current_path / d).is_symlink()]
+        dirs[:] = [
+            directory for directory in dirs
+            if directory not in SKIP_DIRS
+            and not (current_path / directory).is_symlink()
+        ]
         for filename in files:
             path = current_path / filename
             if path.is_symlink():
                 continue
             is_docker = filename == "Dockerfile" or filename.startswith("Dockerfile.")
-            is_workflow = path.relative_to(root).as_posix().startswith(".github/workflows/") and filename.endswith((".yml", ".yaml"))
+            relative = path.relative_to(root).as_posix()
+            is_workflow = (
+                relative.startswith(".github/workflows/")
+                and filename.endswith((".yml", ".yaml"))
+            )
             if not (is_docker or is_workflow):
                 continue
             text = _read(path)
             if text is None:
                 continue
-            findings.extend(_dockerfile(path, root, text) if is_docker
-                            else _workflow(path, root, text))
+            if is_docker:
+                findings.extend(_dockerfile(path, root, text))
+            else:
+                findings.extend(_workflow(path, root, text))
     return sorted(findings, key=lambda item: (item.path, item.line, item.rule_id))
