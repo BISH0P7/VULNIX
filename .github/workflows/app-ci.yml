@@ -52,10 +52,12 @@ jobs:
       - run: npx cap add android
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew --no-daemon assembleDebug
+      - name: Name Android package
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk VULNIX.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: vulnix-android-debug
-          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+          name: VULNIX-Android-APK
+          path: app/VULNIX.apk
   desktop:
     strategy:
       fail-fast: false
@@ -81,9 +83,15 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev
       - run: npm install
       - run: npm run desktop:build
+      - if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*.exe" | Select-Object -First 1
+          if (-not $installer) { throw "Windows NSIS installer was not produced." }
+          Copy-Item $installer.FullName "VULNIX-Setup.exe"
       - uses: actions/upload-artifact@v4
         with:
-          name: vulnix-desktop-${{ matrix.target }}
+          name: VULNIX-Desktop-${{ matrix.target }}
           path: |
+            app/VULNIX-Setup.exe
             app/src-tauri/target/release/bundle/**
-            app/src-tauri/target/release/*.exe
