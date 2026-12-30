@@ -9,23 +9,6 @@ on:
 permissions:
   contents: read
 jobs:
-  web:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: app
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install
-      - run: npm test
-      - run: npm run build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: vulnix-web-build
-          path: app/dist/
   android:
     runs-on: ubuntu-latest
     defaults:

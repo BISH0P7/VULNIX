@@ -1,53 +1,61 @@
 #!/usr/bin/env python3
-"""Generate deterministic PNG, ICO and ICNS icons for Tauri builds."""
+"""Create VULNIX native icon assets using the supplied monochrome mark."""
 from pathlib import Path
 import struct
 import zlib
 
 OUT = Path(__file__).resolve().parents[1] / "src-tauri" / "icons"
 OUT.mkdir(parents=True, exist_ok=True)
-SIZE = 64
+N = 64
+pixels = [[(0, 0, 0, 255) for _ in range(N)] for _ in range(N)]
 
-def inside_polygon(x, y, points):
-    hit = False
-    j = len(points) - 1
-    for i, (xi, yi) in enumerate(points):
-        xj, yj = points[j]
-        if ((yi > y) != (yj > y)) and (x < (xj - xi) * (y - yi) / ((yj - yi) or 1) + xi):
-            hit = not hit
-        j = i
-    return hit
+def polygon(points, color):
+    ymin = max(0, min(y for _, y in points))
+    ymax = min(N - 1, max(y for _, y in points))
+    for y in range(ymin, ymax + 1):
+        xs = []
+        for i, (x1, y1) in enumerate(points):
+            x2, y2 = points[(i + 1) % len(points)]
+            if y1 == y2:
+                continue
+            if min(y1, y2) <= y < max(y1, y2):
+                xs.append(x1 + (y - y1) * (x2 - x1) / (y2 - y1))
+        xs.sort()
+        for left, right in zip(xs[0::2], xs[1::2]):
+            for x in range(max(0, int(left)), min(N, int(right) + 1)):
+                pixels[y][x] = color
 
-# Flat cobalt tile with a crisp white V mark.
-poly = [(12, 15), (21, 15), (32, 43), (43, 15), (52, 15), (36, 52), (28, 52)]
-rows = []
-for y in range(SIZE):
-    row = bytearray([0])
-    for x in range(SIZE):
-        edge = 5 <= x < 59 and 5 <= y < 59
-        if edge:
-            rgba = (36, 91, 214, 255)
-            if inside_polygon(x + 0.5, y + 0.5, poly):
-                rgba = (255, 255, 255, 255)
-        else:
-            rgba = (0, 0, 0, 0)
-        row.extend(rgba)
-    rows.append(bytes(row))
+WHITE = (255, 255, 255, 255)
+# Folded document silhouette and black inset.
+polygon([(10, 8), (39, 8), (39, 13), (44, 13), (44, 18),
+         (49, 18), (49, 23), (54, 23), (54, 55), (10, 55)], WHITE)
+polygon([(15, 13), (38, 13), (38, 18), (43, 18), (43, 23),
+         (48, 23), (48, 28), (50, 28), (50, 50), (15, 50)],
+        (0, 0, 0, 255))
+# Eye and pixelated frown from the reference mark.
+for y in range(25, 34):
+    for x in range(23, 28):
+        pixels[y][x] = WHITE
+for y in range(39, 42):
+    for x in range(23, 41):
+        pixels[y][x] = WHITE
+for y in range(42, 46):
+    for x in range(19, 24):
+        pixels[y][x] = WHITE
+    for x in range(40, 45):
+        pixels[y][x] = WHITE
 
 def chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
 
+rows = b"".join(b"\x00" + bytes(channel for px in row for channel in px) for row in pixels)
 png = (b"\x89PNG\r\n\x1a\n" +
-       chunk(b"IHDR", struct.pack(">2I5B", SIZE, SIZE, 8, 6, 0, 0, 0)) +
-       chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) +
+       chunk(b"IHDR", struct.pack(">2I5B", N, N, 8, 6, 0, 0, 0)) +
+       chunk(b"IDAT", zlib.compress(rows, 9)) +
        chunk(b"IEND", b""))
 (OUT / "icon.png").write_bytes(png)
-
-# Windows ICO containing the PNG payload.
-ico_entry = struct.pack("<BBBBHHII", SIZE, SIZE, 0, 0, 1, 32, len(png), 22)
+ico_entry = struct.pack("<BBBBHHII", N, N, 0, 0, 1, 32, len(png), 22)
 (OUT / "icon.ico").write_bytes(struct.pack("<HHH", 0, 1, 1) + ico_entry + png)
-
-# ICNS with a 64x64 PNG icon element.
 icns_chunk = b"icp6" + struct.pack(">I", len(png) + 8) + png
 (OUT / "icon.icns").write_bytes(b"icns" + struct.pack(">I", len(icns_chunk) + 8) + icns_chunk)
-print("Generated icon.png, icon.ico and icon.icns")
+print("Generated VULNIX icon.png, icon.ico and icon.icns")
