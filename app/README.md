@@ -1,57 +1,53 @@
-# VULNIX App
+# VULNIX Native App
 
-The cross-platform VULNIX security workbench. The React + TypeScript interface is shared by the browser, Android (Capacitor), and desktop (Tauri).
+VULNIX is packaged as an installable Android application and native desktop application. The React + TypeScript interface is embedded inside Capacitor (Android) and Tauri (desktop); this repository does not publish a hosted web-app product.
 
-## Run the web app
+## Requirements
+
+- Node.js 22
+- Java 21 and Android SDK platform 35 for Android builds
+- Rust stable and the [Tauri platform prerequisites](https://v2.tauri.app/start/prerequisites/) for desktop builds
+
+## Install dependencies and test
 
 ```sh
 cd app
 npm install
-npm run dev
-```
-
-## Build web
-
-```sh
+npm test
 npm run build
-npm run preview
 ```
-
-The web build is a static site in `dist/`. It can be hosted on any static host. The manifest and SVG app icon are included.
 
 ## Android
 
-Install Android Studio / Android SDK and Java 17, then:
-
 ```sh
-npm install
-npm run build
 npx cap add android
 npx cap sync android
-npx cap open android
-```
-
-Build an APK from Android Studio, or from the generated Android project with Gradle:
-
-```sh
 cd android
 ./gradlew assembleDebug
 ```
 
-The Android project is generated from the checked-in Capacitor configuration so native project files remain reproducible.
+The debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`. CI names the release candidate `VULNIX.apk`.
 
 ## Desktop
 
-Install Rust and the platform prerequisites from https://v2.tauri.app/start/prerequisites/, then:
+Generate the platform icon assets and build on the target operating system:
 
 ```sh
-npm install
-npm run desktop:dev
+python scripts/generate-tauri-icons.py
 npm run desktop:build
 ```
 
-Tauri bundles native installers for the host OS. Use the desktop release workflow to build Windows, macOS and Linux artifacts.
+Tauri creates native bundles under `src-tauri/target/release/bundle/`. Windows CI produces `VULNIX-Setup.exe`; Linux and macOS builds produce their native bundle formats.
 
-## Privacy
+## Scanning and privacy
 
-The app analyses selected files in the local runtime. It does not upload source code. Optional OSV lookups transmit only package names, versions and ecosystem labels. Reports are generated locally. Files are not persisted by VULNIX.
+The app supports local folder and ZIP scans, plus public GitHub repository URL scans. GitHub scanning retrieves eligible source files and analyses them in the app; it does not execute repository code. Private repositories must be supplied as a local folder or ZIP.
+
+Optional OSV checks send dependency coordinates only. Source files are not uploaded to a VULNIX backend. Findings and reports are handled locally.
+
+## Tests
+
+```sh
+npm test
+npm run build
+```
