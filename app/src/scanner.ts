@@ -132,7 +132,12 @@ export async function scanGitHubRepository(input: string, onProgress?: ScanProgr
   const metadata = await metadataResponse.json() as { default_branch?: string; full_name?: string };
   if (!metadata.default_branch) throw new Error("GitHub did not return a default branch.");
   onProgress?.({ stage: "repository", current: 0, total: 0, percent: 10, message: "Reading repository file tree…" });
-  const treeResponse = await fetch(api + "/git/trees/" + encodeURIComponent(metadata.default_branch) + "?recursive=1", { headers: { Accept: "application/vnd.github+json" } });
+  const branchResponse = await fetch(api + "/commits/" + metadata.default_branch.split("/").map(encodeURIComponent).join("/"), { headers: { Accept: "application/vnd.github+json" } });
+  if (!branchResponse.ok) throw new Error("Could not resolve the default branch (" + branchResponse.status + ").");
+  const branchData = await branchResponse.json() as { commit?: { tree?: { sha?: string } } };
+  const treeSha = branchData.commit?.tree?.sha;
+  if (!treeSha) throw new Error("GitHub did not return the default branch tree.");
+  const treeResponse = await fetch(api + "/git/trees/" + encodeURIComponent(treeSha) + "?recursive=1", { headers: { Accept: "application/vnd.github+json" } });
   if (treeResponse.status === 403 || treeResponse.status === 429) throw new Error("GitHub API rate limit reached while reading the repository.");
   if (!treeResponse.ok) throw new Error("Could not read repository file tree (" + treeResponse.status + ").");
   const tree = await treeResponse.json() as { truncated?: boolean; tree?: Array<{ path: string; type: string; size?: number }> };
@@ -145,7 +150,7 @@ export async function scanGitHubRepository(input: string, onProgress?: ScanProgr
   const worker = async () => {
     while (true) {
       const index = cursor++;
-      if (index >= selected.length || totalBytes >= MAX_GITHUB_TOTAL_BYTES) return;
+      if (index >= selected.length) return;
       const item = selected[index];
       try {
         const rawUrl = "https://raw.githubusercontent.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/" + metadata.default_branch.split("/").map(encodeURIComponent).join("/") + "/" + item.path.split("/").map(encodeURIComponent).join("/");

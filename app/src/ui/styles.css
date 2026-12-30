@@ -58,3 +58,5 @@
 @keyframes complete-pop{0%{transform:scale(.5);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
 @keyframes complete-glow{0%,100%{box-shadow:0 0 0 0 #55d6ae00}50%{box-shadow:0 0 0 10px #55d6ae12}}
 @media(prefers-reduced-motion:reduce){.scan-overlay,.scan-dialog,.scan-ring,.scan-core,.complete-mark{animation:none}.scan-progress-track i{transition:none}}
+
+.recommendations-panel{margin-top:18px}.recommendation-list{display:grid;gap:0}.recommendation-row{display:flex;align-items:center;gap:13px;width:100%;padding:13px 16px;border:0;border-top:1px solid var(--line);background:transparent;text-align:left;color:var(--muted);transition:background .16s ease}.recommendation-row:hover{background:#151f2d}.recommendation-index{font:10px 'DM Mono',monospace;color:#7899cf}.recommendation-copy{display:grid;gap:5px;flex:1;min-width:0}.recommendation-copy strong{font-size:11px;line-height:1.5;color:#dce5f2;font-weight:500}.recommendation-copy small{font-size:9px;color:#7d8da4;overflow-wrap:anywhere}.recommendation-empty{display:flex;align-items:center;gap:10px;padding:17px;color:#8594aa;font-size:10px}.recommendation-empty svg{color:#82a0d2;flex:none}
