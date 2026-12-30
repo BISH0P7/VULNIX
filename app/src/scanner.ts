@@ -52,7 +52,7 @@ function scanText(path: string, text: string): Finding[] {
     if (!hasPermissions) out.push(makeFinding("VULNIX-GHA-NO-PERMISSIONS", "No explicit workflow token permissions", "medium", path, 1, "No top-level permissions block detected", "Declare least-privilege workflow permissions."));
     lines.forEach((line, i) => {
       if (/^\s*(?:-\s*)?uses:\s*[^\s]+@(?:main|master|v?\d+)\s*$/i.test(line)) out.push(makeFinding("VULNIX-GHA-UNPINNED-ACTION", "GitHub Action is not pinned to a commit SHA", "medium", path, i + 1, line, "Pin third-party actions to a verified full commit SHA."));
-      if (/pull_request_target\s*:/i.test(line)) out.push(makeFinding("VULNIX-GHA-PR-TARGET", "Privileged pull_request_target workflow", "high", path, i + 1, "pull_request_target:", "Do not execute untrusted pull-request code in privileged workflows."));
+      if (/\bpull_request_target\b/i.test(line)) out.push(makeFinding("VULNIX-GHA-PR-TARGET", "Privileged pull_request_target workflow", "high", path, i + 1, "pull_request_target:", "Do not execute untrusted pull-request code in privileged workflows."));
       if (/\$\{\{\s*github\.event\.(?:issue|comment|pull_request)/i.test(line) && lines.slice(Math.max(0, i - 3), i + 1).some(x => /\brun\s*:/i.test(x))) out.push(makeFinding("VULNIX-GHA-SCRIPT-INJECTION", "Possible untrusted event data in shell", "high", path, i + 1, "[untrusted GitHub event expression]", "Pass event data through environment variables; never interpolate it into shell source."));
     });
   }

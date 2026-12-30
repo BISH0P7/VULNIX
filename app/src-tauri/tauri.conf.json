@@ -10,8 +10,30 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "VULNIX Security Workbench", "width": 1320, "height": 860, "minWidth": 900, "minHeight": 640, "resizable": true }],
-    "security": { "csp": "default-src 'self'; img-src 'self' asset: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://api.osv.dev" }
+    "windows": [
+      {
+        "title": "VULNIX Security Workbench",
+        "width": 1320,
+        "height": 860,
+        "minWidth": 900,
+        "minHeight": 640,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' asset: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://api.osv.dev"
+    }
   },
-  "bundle": { "active": true, "targets": ["app", "dmg", "deb", "rpm", "nsis", "msi"] }
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app",
+      "dmg",
+      "deb",
+      "rpm",
+      "nsis",
+      "msi"
+    ],
+    "icon": []
+  }
 }
