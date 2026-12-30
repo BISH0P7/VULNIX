@@ -106,6 +106,7 @@ export async function scanFiles(input: FileList | File[], onProgress?: ScanProgr
       findings.push(...scanText(item.path, text));
       filesScanned++;
     } catch { skippedFiles++; }
+    onProgress?.({ stage: "analysis", current: filesScanned + skippedFiles, total: files.length, percent: files.length ? Math.min(99, Math.round(((filesScanned + skippedFiles) / files.length) * 100)) : 0, message: "Analysing source files…" });
   }
   return { filesScanned, skippedFiles, durationMs: Math.round(performance.now() - started), findings };
 }
