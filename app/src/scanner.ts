@@ -73,7 +73,10 @@ function scanText(path: string, text: string): Finding[] {
   return out;
 }
 
-export async function scanFiles(input: FileList | File[]): Promise<ScanSummary> {
+export type ScanProgress = { stage: "repository" | "download" | "analysis" | "complete"; current: number; total: number; percent: number; message: string };
+export type ScanProgressCallback = (progress: ScanProgress) => void;
+
+export async function scanFiles(input: FileList | File[], onProgress?: ScanProgressCallback): Promise<ScanSummary> {
   const started = performance.now();
   const selected = Array.from(input);
   const files: Array<{ path: string; file?: File; data?: Uint8Array }> = [];
@@ -110,54 +113,65 @@ export async function scanFiles(input: FileList | File[]): Promise<ScanSummary> 
 
 export type GitHubRepositoryScan = ScanSummary & { repository: string; branch: string; files: File[] };
 
-/** Scan a public GitHub repository without cloning it or executing repository content. */
-export async function scanGitHubRepository(input: string): Promise<GitHubRepositoryScan> {
+/** Fetches public repository files and scans them locally; it never clones or executes code. */
+export async function scanGitHubRepository(input: string, onProgress?: ScanProgressCallback): Promise<GitHubRepositoryScan> {
   let url: URL;
   try { url = new URL(input.trim()); } catch { throw new Error("Enter a valid GitHub repository URL."); }
   if (url.protocol !== "https:" || url.hostname.toLowerCase() !== "github.com") throw new Error("Only https://github.com repository links are supported.");
   const parts = url.pathname.split("/").filter(Boolean);
   if (parts.length < 2) throw new Error("Use a repository link such as https://github.com/owner/repository.");
-  const owner = parts[0];
-  const repo = parts[1].replace(/\.git$/i, "");
+  const owner = parts[0], repo = parts[1].replace(/\.git$/i, "");
   if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repo)) throw new Error("That GitHub repository link is not valid.");
   const api = "https://api.github.com/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo);
+  onProgress?.({ stage: "repository", current: 0, total: 0, percent: 4, message: "Checking repository details…" });
   const metadataResponse = await fetch(api, { headers: { Accept: "application/vnd.github+json" } });
-  if (metadataResponse.status === 404) throw new Error("Repository not found or private. This scan currently supports public GitHub repositories.");
-  if (!metadataResponse.ok) throw new Error("GitHub repository lookup failed (" + metadataResponse.status + "). Try again later.");
+  if (metadataResponse.status === 404) throw new Error("Repository not found or private. Public repositories are supported; use ZIP for private repositories.");
+  if (metadataResponse.status === 403 || metadataResponse.status === 429) throw new Error("GitHub API rate limit reached. Wait a little and try again.");
+  if (!metadataResponse.ok) throw new Error("GitHub repository lookup failed (" + metadataResponse.status + ").");
   const metadata = await metadataResponse.json() as { default_branch?: string; full_name?: string };
-  const branch = metadata.default_branch;
-  if (!branch) throw new Error("GitHub did not return a default branch for this repository.");
-  const treeResponse = await fetch(api + "/git/trees/" + encodeURIComponent(branch) + "?recursive=1", { headers: { Accept: "application/vnd.github+json" } });
-  if (!treeResponse.ok) throw new Error("Could not read the repository file tree (" + treeResponse.status + ").");
+  if (!metadata.default_branch) throw new Error("GitHub did not return a default branch.");
+  onProgress?.({ stage: "repository", current: 0, total: 0, percent: 10, message: "Reading repository file tree…" });
+  const treeResponse = await fetch(api + "/git/trees/" + encodeURIComponent(metadata.default_branch) + "?recursive=1", { headers: { Accept: "application/vnd.github+json" } });
+  if (treeResponse.status === 403 || treeResponse.status === 429) throw new Error("GitHub API rate limit reached while reading the repository.");
+  if (!treeResponse.ok) throw new Error("Could not read repository file tree (" + treeResponse.status + ").");
   const tree = await treeResponse.json() as { truncated?: boolean; tree?: Array<{ path: string; type: string; size?: number }> };
-  if (tree.truncated) throw new Error("This repository is too large for a complete tree scan. Use a ZIP of the specific directory instead.");
+  if (tree.truncated) throw new Error("GitHub reports that this repository's file tree is too large. Scan a smaller ZIP directory instead.");
   const candidates = (tree.tree ?? []).filter(item => item.type === "blob" && !ignored(item.path) && (item.size ?? 0) > 0 && (item.size ?? 0) <= MAX_FILE && !/\.(?:png|jpe?g|gif|webp|ico|pdf|zip|gz|7z|rar|exe|dll|so|dylib|class|jar|woff2?|ttf|mp[34]|mp4)$/i.test(item.path));
-  if (!candidates.length) throw new Error("No supported source files were found in the repository.");
+  if (!candidates.length) throw new Error("No supported source files were found in this repository.");
   const selected = candidates.slice(0, MAX_GITHUB_FILES);
-  let totalBytes = 0;
   const downloaded: File[] = [];
-  let cursor = 0;
+  let cursor = 0, totalBytes = 0, completed = 0;
   const worker = async () => {
-    while (cursor < selected.length) {
-      const item = selected[cursor++];
-      if (totalBytes >= MAX_GITHUB_TOTAL_BYTES) break;
-      const rawUrl = "https://raw.githubusercontent.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/" + branch.split("/").map(encodeURIComponent).join("/") + "/" + item.path.split("/").map(encodeURIComponent).join("/");
-      const response = await fetch(rawUrl);
-      if (!response.ok) continue;
-      const buffer = await response.arrayBuffer();
-      if (!buffer.byteLength || buffer.byteLength > MAX_FILE || totalBytes + buffer.byteLength > MAX_GITHUB_TOTAL_BYTES) continue;
-      const bytes = new Uint8Array(buffer);
-      if (bytes.includes(0)) continue;
-      totalBytes += bytes.byteLength;
-      const file = new File([bytes], item.path.split("/").at(-1) ?? "source", { type: "text/plain" });
-      Object.defineProperty(file, "webkitRelativePath", { value: item.path });
-      downloaded.push(file);
+    while (true) {
+      const index = cursor++;
+      if (index >= selected.length || totalBytes >= MAX_GITHUB_TOTAL_BYTES) return;
+      const item = selected[index];
+      try {
+        const rawUrl = "https://raw.githubusercontent.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/" + metadata.default_branch.split("/").map(encodeURIComponent).join("/") + "/" + item.path.split("/").map(encodeURIComponent).join("/");
+        const response = await fetch(rawUrl);
+        if (response.ok) {
+          const buffer = await response.arrayBuffer();
+          if (buffer.byteLength && buffer.byteLength <= MAX_FILE && totalBytes + buffer.byteLength <= MAX_GITHUB_TOTAL_BYTES) {
+            const bytes = new Uint8Array(buffer);
+            if (!bytes.includes(0)) {
+              totalBytes += bytes.byteLength;
+              const file = new File([bytes], item.path.split("/").at(-1) ?? "source", { type: "text/plain" });
+              Object.defineProperty(file, "webkitRelativePath", { value: item.path });
+              downloaded.push(file);
+            }
+          }
+        }
+      } catch { /* inaccessible or transiently unavailable files are skipped */ }
+      completed++;
+      onProgress?.({ stage: "download", current: completed, total: selected.length, percent: 12 + Math.round((completed / selected.length) * 58), message: "Retrieving repository source files…" });
     }
   };
   await Promise.all(Array.from({ length: Math.min(6, selected.length) }, () => worker()));
   if (!downloaded.length) throw new Error("No repository files could be downloaded. Check that the repository is public and try again.");
-  const summary = await scanFiles(downloaded);
-  return { ...summary, repository: metadata.full_name ?? owner + "/" + repo, branch, files: downloaded };
+  onProgress?.({ stage: "analysis", current: 0, total: downloaded.length, percent: 72, message: "Starting local security analysis…" });
+  const summary = await scanFiles(downloaded, p => onProgress?.({ ...p, percent: 72 + Math.round(p.percent * 0.27), message: "Analysing repository source files…" }));
+  onProgress?.({ stage: "complete", current: summary.filesScanned, total: summary.filesScanned, percent: 100, message: "Repository analysis complete" });
+  return { ...summary, repository: metadata.full_name ?? owner + "/" + repo, branch: metadata.default_branch, files: downloaded };
 }
 
 export async function queryOsv(files: FileList | File[]): Promise<Finding[]> {

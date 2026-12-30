@@ -27,3 +27,34 @@
 .github-import-controls input:focus{border-color:#668bc9}
 .github-import-note{display:block;margin-top:9px;color:#6f7f95;font-size:9px}
 @media(max-width:600px){.github-import-controls{flex-direction:column}.github-import-controls .button{width:100%}}
+
+.scan-overlay{position:fixed;inset:0;z-index:1100;display:grid;place-items:center;padding:20px;background:#020407eF;backdrop-filter:blur(9px);animation:scan-fade .22s ease-out}
+.scan-dialog{width:min(410px,100%);padding:30px 26px 25px;border:1px solid #283448;border-radius:12px;background:linear-gradient(150deg,#121c2a,#090e16);box-shadow:0 24px 100px #000b;text-align:center;animation:scan-dialog-in .32s cubic-bezier(.2,.8,.2,1)}
+.scan-visual{position:relative;width:112px;height:112px;margin:0 auto 18px;display:grid;place-items:center}
+.scan-ring{position:absolute;inset:3px;border:1px solid #5277b8;border-radius:50%;animation:scan-orbit 2.8s linear infinite}
+.scan-ring-two{inset:14px;border-color:#3a9caa66;border-style:dashed;animation-direction:reverse;animation-duration:4s}
+.scan-core{width:55px;height:55px;display:grid;place-items:center;border:1px solid #5277b8;border-radius:16px;background:#172941;color:#9fc0ff;box-shadow:0 0 32px #4779e533;animation:scan-core-pulse 1.7s ease-in-out infinite}
+.scan-kicker{font:9px 'DM Mono',monospace;letter-spacing:1.8px;color:#7794c0}
+.scan-dialog h2{margin:9px 0 6px;color:#edf2fa;font-size:20px;font-weight:600}
+.scan-dialog>p{margin:0;color:#91a0b5;font-size:11px;line-height:1.6}
+.scan-progress-track{height:4px;margin:22px 0 8px;background:#202b3b;border-radius:4px;overflow:hidden}
+.scan-progress-track i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#547de0,#6dd0ce);transition:width .25s ease}
+.scan-progress-meta{display:flex;justify-content:space-between;color:#7f8fa7;font:9px 'DM Mono',monospace}
+.scan-progress-meta strong{color:#c5d7f4}
+.scan-dialog>small{display:block;margin-top:20px;color:#697991;font-size:9px}
+.scan-done{padding-top:34px}
+.complete-mark{width:66px;height:66px;display:grid;place-items:center;margin:0 auto 20px;border:1px solid #327e6b;border-radius:50%;background:#12352d;color:#80e0bd;box-shadow:0 0 0 0 #55d6ae55;animation:complete-pop .55s cubic-bezier(.2,.8,.2,1) both,complete-glow 1.8s ease-out .45s infinite}
+.complete-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:23px 0}
+.complete-stats>div{padding:13px;border:1px solid #27374a;border-radius:7px;background:#0d1520}
+.complete-stats strong,.complete-stats span{display:block}
+.complete-stats strong{font:22px 'DM Mono',monospace;color:#eef4ff}
+.complete-stats span{margin-top:4px;color:#8292aa;font-size:9px}
+.complete-action{width:100%;height:40px}
+.complete-dismiss{margin-top:12px;border:0;background:none;color:#7d8ca2;font-size:10px}
+@keyframes scan-fade{from{opacity:0}to{opacity:1}}
+@keyframes scan-dialog-in{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes scan-orbit{to{transform:rotate(360deg)}}
+@keyframes scan-core-pulse{0%,100%{transform:scale(.96)}50%{transform:scale(1.06)}}
+@keyframes complete-pop{0%{transform:scale(.5);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+@keyframes complete-glow{0%,100%{box-shadow:0 0 0 0 #55d6ae00}50%{box-shadow:0 0 0 10px #55d6ae12}}
+@media(prefers-reduced-motion:reduce){.scan-overlay,.scan-dialog,.scan-ring,.scan-core,.complete-mark{animation:none}.scan-progress-track i{transition:none}}

@@ -16,9 +16,13 @@ export default function App() {
   const [view, setView] = useState<View>("overview");
   const [showSplash, setShowSplash] = useState(true);
   useEffect(() => { const timer = window.setTimeout(() => setShowSplash(false), 1900); return () => window.clearTimeout(timer); }, []);
-  const [files, setFiles] = useState<File[]>([]);\n  const [githubUrl, setGithubUrl] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [githubUrl, setGithubUrl] = useState("");
   const [findings, setFindings] = useState<Finding[]>([]);
   const [scanning, setScanning] = useState(false);
+  const [scanProgress, setScanProgress] = useState<{ stage: string; current: number; total: number; percent: number; message: string } | null>(null);
+  const [scanComplete, setScanComplete] = useState(false);
+  const [scanSource, setScanSource] = useState("");
   const [online, setOnline] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Severity | "all">("all");
@@ -30,32 +34,38 @@ export default function App() {
   const filtered = useMemo(() => findings.filter(f => (filter === "all" || f.severity === filter) && (f.title + f.file + f.ruleId + f.description).toLowerCase().includes(query.toLowerCase())), [findings, filter, query]);
   const startScan = async () => {
     if (!files.length) { inputRef.current?.click(); return; }
-    setScanning(true); setError(""); setSelected(null);
+    setScanning(true); setScanComplete(false); setScanSource("Local project"); setError(""); setSelected(null);
+    setScanProgress({ stage: "analysis", current: 0, total: files.length, percent: 0, message: "Preparing local files…" });
     try {
-      const result = await scanFiles(files);
+      const result = await scanFiles(files, p => setScanProgress({ ...p }));
       let all = result.findings;
       if (online) all = [...all, ...await queryOsv(files)];
       setFindings(all); setScanMeta({ files: result.filesScanned, skipped: result.skippedFiles, duration: result.durationMs }); setView("overview");
-    } catch (e) { setError(e instanceof Error ? e.message : "Scan failed. Try again."); }
+      setScanProgress({ stage: "complete", current: result.filesScanned, total: result.filesScanned, percent: 100, message: "Analysis complete" });
+      setScanComplete(true);
+    } catch (e) { setError(e instanceof Error ? e.message : "Scan failed. Try again."); setScanProgress(null); }
     finally { setScanning(false); }
   };
 
   const startGitHubScan = async () => {
     if (!githubUrl.trim()) { setError("Paste a GitHub repository link first."); return; }
-    setScanning(true); setError(""); setSelected(null);
+    setScanning(true); setScanComplete(false); setScanSource("GitHub repository"); setError(""); setSelected(null);
+    setScanProgress({ stage: "repository", current: 0, total: 0, percent: 3, message: "Connecting to GitHub…" });
     try {
-      const result = await scanGitHubRepository(githubUrl);
+      const result = await scanGitHubRepository(githubUrl, p => setScanProgress({ ...p }));
       let all = result.findings;
       if (online) all = [...all, ...await queryOsv(result.files)];
       setFiles(result.files); setFindings(all);
       setScanMeta({ files: result.filesScanned, skipped: result.skippedFiles, duration: result.durationMs });
       setView("overview");
-    } catch (e) { setError(e instanceof Error ? e.message : "GitHub repository scan failed."); }
+      setScanProgress({ stage: "complete", current: result.filesScanned, total: result.filesScanned, percent: 100, message: "Repository analysis complete" });
+      setScanComplete(true);
+    } catch (e) { setError(e instanceof Error ? e.message : "GitHub repository scan failed."); setScanProgress(null); }
     finally { setScanning(false); }
   };
   const addFiles = (list: FileList | null) => { if (list) { setFiles(Array.from(list)); setError(""); } };
   const nav: Array<{ id: View; label: string; icon: typeof Activity }> = [{ id: "overview", label: "Overview", icon: Activity }, { id: "findings", label: "Findings", icon: AlertTriangle }, { id: "rules", label: "Detection rules", icon: Code2 }, { id: "settings", label: "Settings", icon: HardDrive }];
-  return <>{showSplash && <div className="splash-screen" role="status" aria-label="Loading VULNIX"><div className="splash-orbit"/><div className="splash-orbit splash-orbit-two"/><img src="/vulnix-logo.svg" alt="" className="splash-logo"/><strong>VULNIX</strong><span>SECURITY, WITHOUT THE NOISE</span><div className="splash-progress"><i/></div></div>}<div className="shell">
+  return <>{scanComplete && scanProgress && {scanComplete && scanProgress && <div className="scan-overlay scan-complete-overlay" role="dialog" aria-modal="true" aria-labelledby="scan-complete-title"><div className="scan-dialog scan-done"><div className="complete-mark"><Check size={34}/></div><span className="scan-kicker">VULNIX SECURITY ENGINE</span><h2 id="scan-complete-title">Scan complete</h2><p>{scanSource} has been analysed successfully.</p><div className="complete-stats"><div><strong>{fmt(scanProgress.current)}</strong><span>Files scanned</span></div><div><strong>{fmt(findings.length)}</strong><span>Findings</span></div></div><button className="button button-primary complete-action" onClick={() => { setScanComplete(false); setScanProgress(null); setView("findings"); }}>Review findings <ArrowUpRight size={15}/></button><button className="complete-dismiss" onClick={() => { setScanComplete(false); setScanProgress(null); }}>Close</button></div></div>}{showSplash && <div className="splash-screen" role="status" aria-label="Loading VULNIX"><div className="splash-orbit"/><div className="splash-orbit splash-orbit-two"/><img src="/vulnix-logo.svg" alt="" className="splash-logo"/><strong>VULNIX</strong><span>SECURITY, WITHOUT THE NOISE</span><div className="splash-progress"><i/></div></div>}{scanning && scanProgress && {scanning && scanProgress && <div className="scan-overlay" role="status" aria-live="polite"><div className="scan-dialog"><div className="scan-visual"><div className="scan-ring scan-ring-one"/><div className="scan-ring scan-ring-two"/><div className="scan-core"><ShieldCheck size={31}/></div></div><span className="scan-kicker">VULNIX SECURITY ENGINE</span><h2>Scanning in progress</h2><p>{scanProgress.message}</p><div className="scan-progress-track"><i style={{ width: scanProgress.percent + "%" }}/></div><div className="scan-progress-meta"><span>{scanProgress.current ? scanProgress.current + " / " + scanProgress.total + " files" : "Preparing scan"}</span><strong>{scanProgress.percent}%</strong></div><small>Read-only analysis · Source code is not uploaded</small></div></div>}<div className="shell">
     <aside className={"sidebar " + (mobileNav ? "mobile-open" : "")}>
       <div className="brand"><div className="brand-mark"><img src="/vulnix-logo.svg" alt="VULNIX logo"/></div><div><strong>VULNIX</strong><span>SECURITY WORKBENCH</span></div><button className="icon-button mobile-close" onClick={() => setMobileNav(false)}><X size={18}/></button></div>
       <div className="workspace"><span className="eyebrow">WORKSPACE</span><div className="workspace-row"><div className="repo-icon"><Code2 size={17}/></div><div><strong>{files.length ? files.length + " selected files" : "Local workspace"}</strong><span>{files.length ? "Ready to scan" : "No project loaded"}</span></div><ChevronDown size={15}/></div></div>
