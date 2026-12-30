@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { InputHTMLAttributes } from "react";
-import { Activity, AlertCircle, AlertTriangle, ArrowDownToLine, ArrowUpRight, Check, ChevronDown, CircleHelp, Code2, FileArchive, FileCode2, FileSearch, FolderOpen, Github, HardDrive, KeyRound, LoaderCircle, LockKeyhole, Menu, Play, Search, Shield, ShieldCheck, UploadCloud, X } from "lucide-react";
+import { Activity, AlertCircle, AlertTriangle, ArrowDownToLine, ArrowUpRight, Check, ChevronDown, CircleHelp, Code2, FileArchive, FileCode2, FileSearch, FolderOpen, Github, HardDrive, KeyRound, LoaderCircle, LockKeyhole, Menu, Play, Search, ShieldCheck, UploadCloud, X } from "lucide-react";
 import { scanFiles, queryOsv, toSarif } from "../scanner";
 import type { Finding, Severity } from "../types";
 

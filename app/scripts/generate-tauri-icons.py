@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Create VULNIX native icon assets using the supplied monochrome mark."""
-from pathlib import Path
 import struct
 import zlib
+from pathlib import Path
 
 OUT = Path(__file__).resolve().parents[1] / "src-tauri" / "icons"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -46,7 +46,8 @@ for y in range(42, 46):
         pixels[y][x] = WHITE
 
 def chunk(kind, data):
-    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+    checksum = zlib.crc32(kind + data) & 0xffffffff
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", checksum)
 
 rows = b"".join(b"\x00" + bytes(channel for px in row for channel in px) for row in pixels)
 png = (b"\x89PNG\r\n\x1a\n" +
