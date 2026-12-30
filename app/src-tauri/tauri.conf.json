@@ -26,14 +26,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": [
-      "app",
-      "dmg",
-      "deb",
-      "rpm",
-      "nsis",
-      "msi"
-    ],
-    "icon": []
+    "targets": ["app", "dmg", "deb", "rpm", "nsis", "msi"],
+    "icon": ["icons/icon.png", "icons/icon.ico", "icons/icon.icns"]
   }
 }
