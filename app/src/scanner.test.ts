@@ -27,6 +27,26 @@ describe("GitHub repository scanning", () => {
     try { await expect(scanGitHubRepository("https://github.com/acme/private-repo")).rejects.toThrow("Public repositories are supported"); }
     finally { globalThis.fetch = originalFetch; }
   });
+
+  it("downloads and scans files from a public GitHub repository", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/repos/acme/demo")) return new Response(JSON.stringify({ default_branch: "main", full_name: "acme/demo" }), { status: 200 });
+      if (url.endsWith("/commits/main")) return new Response(JSON.stringify({ commit: { tree: { sha: "tree-sha" } } }), { status: 200 });
+      if (url.includes("/git/trees/tree-sha?recursive=1")) return new Response(JSON.stringify({ tree: [{ path: "src/config.ts", type: "blob", size: 48 }] }), { status: 200 });
+      if (url.includes("raw.githubusercontent.com/acme/demo/main/src/config.ts")) return new Response('const api_key = "example-not-a-real-secret-123";', { status: 200 });
+      return new Response("", { status: 404 });
+    };
+    try {
+      const progress: number[] = [];
+      const result = await scanGitHubRepository("https://github.com/acme/demo", p => progress.push(p.percent));
+      expect(result.repository).toBe("acme/demo");
+      expect(result.filesScanned).toBe(1);
+      expect(result.findings.some(f => f.ruleId === "VULNIX-SECRET-GENERIC")).toBe(true);
+      expect(progress.at(-1)).toBe(100);
+    } finally { globalThis.fetch = originalFetch; }
+  });
   it("reports progress while scanning local files", async () => {
     const updates: number[] = [];
     const file = new File(['const password = "not-a-real-secret-12345";'], "config.ts");

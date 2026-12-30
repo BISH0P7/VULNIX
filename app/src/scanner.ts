@@ -153,6 +153,7 @@ export async function scanGitHubRepository(input: string, onProgress?: ScanProgr
       if (index >= selected.length) return;
       const item = selected[index];
       try {
+        if (totalBytes < MAX_GITHUB_TOTAL_BYTES) {
         const rawUrl = "https://raw.githubusercontent.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/" + metadata.default_branch.split("/").map(encodeURIComponent).join("/") + "/" + item.path.split("/").map(encodeURIComponent).join("/");
         const response = await fetch(rawUrl);
         if (response.ok) {
@@ -166,6 +167,7 @@ export async function scanGitHubRepository(input: string, onProgress?: ScanProgr
               downloaded.push(file);
             }
           }
+        }
         }
       } catch { /* inaccessible or transiently unavailable files are skipped */ }
       completed++;
