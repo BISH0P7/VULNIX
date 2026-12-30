@@ -15,3 +15,15 @@
 @keyframes orbit-pulse{0%,100%{transform:scale(.94);opacity:.18}50%{transform:scale(1.06);opacity:.5}}
 @keyframes load-line{from{transform:translateX(-110%)}to{transform:translateX(260%)}}
 @media(prefers-reduced-motion:reduce){.splash-screen,.splash-orbit,.splash-progress i{animation:none}.splash-screen{display:none}}
+
+.github-import{padding:16px 17px;margin:-14px 0 28px;background:#0e151f}
+.github-import-copy{display:flex;align-items:center;gap:11px}
+.github-import-icon{width:34px;height:34px;display:grid;place-items:center;border:1px solid #2a394e;border-radius:7px;color:#dce4f0;background:#151e2a}
+.github-import-copy strong,.github-import-copy span{display:block}
+.github-import-copy strong{font-size:11px;color:#e3e9f2}
+.github-import-copy span{font-size:10px;color:#8290a4;margin-top:4px;line-height:1.5}
+.github-import-controls{display:flex;gap:8px;margin-top:13px}
+.github-import-controls input{min-width:0;flex:1;height:36px;padding:0 11px;border:1px solid #29374b;border-radius:6px;background:#0a111a;color:#e5ebf5;font:10px 'DM Mono',monospace;outline:none}
+.github-import-controls input:focus{border-color:#668bc9}
+.github-import-note{display:block;margin-top:9px;color:#6f7f95;font-size:9px}
+@media(max-width:600px){.github-import-controls{flex-direction:column}.github-import-controls .button{width:100%}}

@@ -21,7 +21,7 @@ def polygon(points, color):
             if min(y1, y2) <= y < max(y1, y2):
                 xs.append(x1 + (y - y1) * (x2 - x1) / (y2 - y1))
         xs.sort()
-        for left, right in zip(xs[0::2], xs[1::2]):
+        for left, right in zip(xs[0::2], xs[1::2], strict=False):
             for x in range(max(0, int(left)), min(N, int(right) + 1)):
                 pixels[y][x] = color
 

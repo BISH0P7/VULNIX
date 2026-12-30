@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { InputHTMLAttributes } from "react";
 import { Activity, AlertCircle, AlertTriangle, ArrowDownToLine, ArrowUpRight, Check, ChevronDown, CircleHelp, Code2, FileArchive, FileCode2, FileSearch, FolderOpen, Github, HardDrive, KeyRound, LoaderCircle, LockKeyhole, Menu, Play, Search, ShieldCheck, UploadCloud, X } from "lucide-react";
-import { scanFiles, queryOsv, toSarif } from "../scanner";
+import { scanFiles, scanGitHubRepository, queryOsv, toSarif } from "../scanner";
 import type { Finding, Severity } from "../types";
 
 type View = "overview" | "findings" | "rules" | "settings";
@@ -16,7 +16,7 @@ export default function App() {
   const [view, setView] = useState<View>("overview");
   const [showSplash, setShowSplash] = useState(true);
   useEffect(() => { const timer = window.setTimeout(() => setShowSplash(false), 1900); return () => window.clearTimeout(timer); }, []);
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<File[]>([]);\n  const [githubUrl, setGithubUrl] = useState("");
   const [findings, setFindings] = useState<Finding[]>([]);
   const [scanning, setScanning] = useState(false);
   const [online, setOnline] = useState(false);
@@ -39,6 +39,20 @@ export default function App() {
     } catch (e) { setError(e instanceof Error ? e.message : "Scan failed. Try again."); }
     finally { setScanning(false); }
   };
+
+  const startGitHubScan = async () => {
+    if (!githubUrl.trim()) { setError("Paste a GitHub repository link first."); return; }
+    setScanning(true); setError(""); setSelected(null);
+    try {
+      const result = await scanGitHubRepository(githubUrl);
+      let all = result.findings;
+      if (online) all = [...all, ...await queryOsv(result.files)];
+      setFiles(result.files); setFindings(all);
+      setScanMeta({ files: result.filesScanned, skipped: result.skippedFiles, duration: result.durationMs });
+      setView("overview");
+    } catch (e) { setError(e instanceof Error ? e.message : "GitHub repository scan failed."); }
+    finally { setScanning(false); }
+  };
   const addFiles = (list: FileList | null) => { if (list) { setFiles(Array.from(list)); setError(""); } };
   const nav: Array<{ id: View; label: string; icon: typeof Activity }> = [{ id: "overview", label: "Overview", icon: Activity }, { id: "findings", label: "Findings", icon: AlertTriangle }, { id: "rules", label: "Detection rules", icon: Code2 }, { id: "settings", label: "Settings", icon: HardDrive }];
   return <>{showSplash && <div className="splash-screen" role="status" aria-label="Loading VULNIX"><div className="splash-orbit"/><div className="splash-orbit splash-orbit-two"/><img src="/vulnix-logo.svg" alt="" className="splash-logo"/><strong>VULNIX</strong><span>SECURITY, WITHOUT THE NOISE</span><div className="splash-progress"><i/></div></div>}<div className="shell">
@@ -57,6 +71,11 @@ export default function App() {
         {view === "overview" && <>
           <div className="page-heading"><div><div className="eyebrow">SECURITY POSTURE / LOCAL ANALYSIS</div><h1>Security overview</h1><p>Inspect your codebase for exposed credentials and risky configurations.</p></div><button className="button button-primary" onClick={startScan} disabled={scanning}>{scanning ? <LoaderCircle className="spin" size={16}/> : <Play size={16} fill="currentColor"/>}{scanning ? "Scanning…" : "Run security scan"}</button></div>
           <section className="dropzone" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); setFiles(Array.from(e.dataTransfer.files)); }}><div className="drop-icon"><UploadCloud size={22}/></div><div className="drop-copy"><strong>{files.length ? files.length + " files ready for analysis" : "Select a project to inspect"}</strong><span>Choose a folder, source files, or a ZIP archive. Files are analysed locally.</span></div><button className="button button-outline" onClick={() => inputRef.current?.click()}><FolderOpen size={16}/> Browse files</button></section>
+          <section className="github-import panel">
+            <div className="github-import-copy"><div className="github-import-icon"><Github size={19}/></div><div><strong>Scan a GitHub repository</strong><span>Paste a public repository URL. VULNIX reads source files without cloning or running the project.</span></div></div>
+            <div className="github-import-controls"><input aria-label="GitHub repository URL" value={githubUrl} onChange={e => setGithubUrl(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void startGitHubScan(); }} placeholder="https://github.com/owner/repository"/><button className="button button-outline" onClick={() => void startGitHubScan()} disabled={scanning || !githubUrl.trim()}>{scanning ? <LoaderCircle className="spin" size={15}/> : <Github size={15}/>} Scan repository</button></div>
+            <small className="github-import-note">Public repositories only · Up to 250 files and 15 MB per scan · Private repositories can be scanned using ZIP upload.</small>
+          </section>
           {error && <div className="error-banner"><AlertCircle size={17}/>{error}<button onClick={() => setError("")}><X size={15}/></button></div>}
           <div className="section-head"><div><h2>Findings summary</h2><p>{scanMeta ? "Latest scan · " + scanMeta.files + " files · " + (scanMeta.duration / 1000).toFixed(2) + "s" : "Results from your latest scan"}</p></div><button className="text-button" onClick={() => setView("findings")}>View all findings <ArrowUpRight size={14}/></button></div>
           <div className="metrics">

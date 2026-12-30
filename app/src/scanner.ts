@@ -3,6 +3,8 @@ import type { Finding, ScanSummary, Severity } from "./types";
 
 const MAX_FILE = 1_500_000;
 const MAX_FILES = 12_000;
+const MAX_GITHUB_FILES = 250;
+const MAX_GITHUB_TOTAL_BYTES = 15_000_000;
 const SKIP = new Set([".git", ".svn", ".hg", "node_modules", "vendor", "dist", "build", ".venv", "venv", "coverage"]);
 const SECRET_RULES: Array<{ id: string; title: string; severity: Severity; regex: RegExp; remediation: string }> = [
   { id: "VULNIX-SECRET-PRIVATE-KEY", title: "Private key material", severity: "critical", regex: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/g, remediation: "Remove the key from source control, rotate it, and use a secret manager." },
@@ -103,6 +105,59 @@ export async function scanFiles(input: FileList | File[]): Promise<ScanSummary> 
     } catch { skippedFiles++; }
   }
   return { filesScanned, skippedFiles, durationMs: Math.round(performance.now() - started), findings };
+}
+
+
+export type GitHubRepositoryScan = ScanSummary & { repository: string; branch: string; files: File[] };
+
+/** Scan a public GitHub repository without cloning it or executing repository content. */
+export async function scanGitHubRepository(input: string): Promise<GitHubRepositoryScan> {
+  let url: URL;
+  try { url = new URL(input.trim()); } catch { throw new Error("Enter a valid GitHub repository URL."); }
+  if (url.protocol !== "https:" || url.hostname.toLowerCase() !== "github.com") throw new Error("Only https://github.com repository links are supported.");
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (parts.length < 2) throw new Error("Use a repository link such as https://github.com/owner/repository.");
+  const owner = parts[0];
+  const repo = parts[1].replace(/\.git$/i, "");
+  if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repo)) throw new Error("That GitHub repository link is not valid.");
+  const api = "https://api.github.com/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo);
+  const metadataResponse = await fetch(api, { headers: { Accept: "application/vnd.github+json" } });
+  if (metadataResponse.status === 404) throw new Error("Repository not found or private. This scan currently supports public GitHub repositories.");
+  if (!metadataResponse.ok) throw new Error("GitHub repository lookup failed (" + metadataResponse.status + "). Try again later.");
+  const metadata = await metadataResponse.json() as { default_branch?: string; full_name?: string };
+  const branch = metadata.default_branch;
+  if (!branch) throw new Error("GitHub did not return a default branch for this repository.");
+  const treeResponse = await fetch(api + "/git/trees/" + encodeURIComponent(branch) + "?recursive=1", { headers: { Accept: "application/vnd.github+json" } });
+  if (!treeResponse.ok) throw new Error("Could not read the repository file tree (" + treeResponse.status + ").");
+  const tree = await treeResponse.json() as { truncated?: boolean; tree?: Array<{ path: string; type: string; size?: number }> };
+  if (tree.truncated) throw new Error("This repository is too large for a complete tree scan. Use a ZIP of the specific directory instead.");
+  const candidates = (tree.tree ?? []).filter(item => item.type === "blob" && !ignored(item.path) && (item.size ?? 0) > 0 && (item.size ?? 0) <= MAX_FILE && !/\.(?:png|jpe?g|gif|webp|ico|pdf|zip|gz|7z|rar|exe|dll|so|dylib|class|jar|woff2?|ttf|mp[34]|mp4)$/i.test(item.path));
+  if (!candidates.length) throw new Error("No supported source files were found in the repository.");
+  const selected = candidates.slice(0, MAX_GITHUB_FILES);
+  let totalBytes = 0;
+  const downloaded: File[] = [];
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < selected.length) {
+      const item = selected[cursor++];
+      if (totalBytes >= MAX_GITHUB_TOTAL_BYTES) break;
+      const rawUrl = "https://raw.githubusercontent.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/" + branch.split("/").map(encodeURIComponent).join("/") + "/" + item.path.split("/").map(encodeURIComponent).join("/");
+      const response = await fetch(rawUrl);
+      if (!response.ok) continue;
+      const buffer = await response.arrayBuffer();
+      if (!buffer.byteLength || buffer.byteLength > MAX_FILE || totalBytes + buffer.byteLength > MAX_GITHUB_TOTAL_BYTES) continue;
+      const bytes = new Uint8Array(buffer);
+      if (bytes.includes(0)) continue;
+      totalBytes += bytes.byteLength;
+      const file = new File([bytes], item.path.split("/").at(-1) ?? "source", { type: "text/plain" });
+      Object.defineProperty(file, "webkitRelativePath", { value: item.path });
+      downloaded.push(file);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, selected.length) }, () => worker()));
+  if (!downloaded.length) throw new Error("No repository files could be downloaded. Check that the repository is public and try again.");
+  const summary = await scanFiles(downloaded);
+  return { ...summary, repository: metadata.full_name ?? owner + "/" + repo, branch, files: downloaded };
 }
 
 export async function queryOsv(files: FileList | File[]): Promise<Finding[]> {
